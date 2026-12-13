@@ -20,6 +20,8 @@ def test_parse_fields():
     assert r["category"] == "ransomware" and r["countries"] == ["US"] and r["actor"] == "LockBit"
     assert darkweb.parse("Database of a Thai retailer leaked, posted by threat actor @Kr4ken")["actor"] == "Kr4ken"
     assert darkweb.parse("A group claims a breach")["actor"] == ""
+    v = darkweb.parse("🏴‍☠️ Akira has just published a new victim: Example Logistics 🇹🇭")
+    assert v["category"] == "ransomware" and v["actor"] == "Akira" and v["countries"] == ["TH"]
     a = darkweb.parse(ACCESS)
     assert a["category"] == "access_sale" and a["countries"] == ["VN"]
     assert darkweb.parse("hello world")["category"] == "other" and darkweb.parse("")["countries"] == []

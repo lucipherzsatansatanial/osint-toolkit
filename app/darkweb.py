@@ -26,7 +26,7 @@ RULES = {
     "DWM-002": ("Home-country organisation named in a dark-web monitoring post", "low", "T1597", "Reconnaissance"),
 }
 CATEGORIES = [  # first match wins; order = most specific first
-    ("ransomware", r"ransomware|ransom group|encrypted|lockbit|akira|qilin|play\b|blackbasta|medusa|rhysida|8base|"
+    ("ransomware", r"ransomware|ransom group|new victim|leak site|encrypted|lockbit|akira|qilin|play\b|blackbasta|medusa|rhysida|8base|"
                    r"bianlian|cl0p|clop|ransomhub|hunters international|safepay|inc ransom|killsec|funksec"),
     ("access_sale", r"\baccess\b|initial access|\brdp\b|\bvpn\b|\bshell\b|webshell|admin panel|domain admin|citrix|fortinet"),
     ("credentials", r"credential|combolist|combo list|stealer|logs\b|login[s]?\b|password"),
