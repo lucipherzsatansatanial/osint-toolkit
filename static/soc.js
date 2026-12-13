@@ -977,6 +977,62 @@ function renderFeed(id, feed, meta, row) {
   ul.innerHTML = feed.data.items.map((v) => `<li>${row(v)}</li>`).join("") || `<li class="muted">ไม่มีรายการ</li>`;
 }
 
+// ---------- Dark Web Monitor ----------
+const DW = { cats: {}, keywords: [] };
+async function loadDarkweb() {
+  const p = new URLSearchParams({ q: $("#dwQ").value.trim(), category: $("#dwCat").value, country: $("#dwCountry").value,
+    days: $("#dwDays").value, matched: $("#dwMatched").checked ? "true" : "false" });
+  let d;
+  try { d = await api("/api/soc/darkweb?" + p); } catch (e) { $("#dwStatus").textContent = "โหลดไม่สำเร็จ: " + e.message; return; }
+  const st = d.status;
+  DW.cats = d.categories; DW.keywords = d.watch.keywords;
+  $("#dwStatus").innerHTML = st.configured
+    ? `แหล่ง: ${st.accounts.map((a) => `<a href="https://x.com/${esc(a)}" target="_blank" rel="noopener">@${esc(a)}</a>`).join(", ")} · ${esc(st.source)} · ดึงทุก ${st.poll_minutes} นาที`
+      + ` · ล่าสุด ${st.last_poll ? t2(st.last_poll) + ` (+${st.last_new} โพสต์)` : "ยังไม่ได้ดึง"}`
+      + (st.last_error ? ` · <span class="err">${esc(st.last_error)}</span>` : "")
+    : `ยังไม่ได้เชื่อม X — ผู้ดูแลต้องตั้ง <code>X_BEARER_TOKEN</code> ใน environment ของเซิร์ฟเวอร์ (บัญชีที่ดึง: ${st.accounts.map((a) => "@" + esc(a)).join(", ")})`;
+  const s = d.stats;
+  $("#dwStats").innerHTML = [["โพสต์ (" + $("#dwDays").selectedOptions[0].text + ")", s.total], ["เกี่ยวกับองค์กรเรา", s.matched], ["ประเทศ " + d.home_country, s.home]]
+    .concat(Object.entries(s.by_category).slice(0, 4).map(([k, v]) => [d.categories[k] || k, v]))
+    .map(([k, v]) => `<div class="st-box"><b>${Number(v).toLocaleString()}</b>${esc(k)}</div>`).join("");
+  $("#nb-dw").textContent = s.matched;
+  $("#dwTerms").innerHTML = d.watch.terms.map((t) => `<span class="term">${esc(t)}</span>`).join(" ")
+    || '<span class="muted small">ยังไม่มี — กรอกโดเมนและชื่อองค์กรใน Workspace settings หรือกด “แก้คำเฝ้าระวัง”</span>';
+  const cat = $("#dwCat"), cv = cat.value;
+  cat.innerHTML = '<option value="">ทุกประเภท</option>' + Object.entries(d.categories).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  cat.value = cv;
+  const co = $("#dwCountry"), ccv = co.value;
+  co.innerHTML = '<option value="">ทุกประเทศ</option>' + Object.entries(s.by_country).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} (${v})</option>`).join("");
+  co.value = ccv;
+  $("#dwMeta").textContent = `แสดง ${Math.min(d.filtered, d.posts.length)} จาก ${d.filtered}`;
+  $("#dwTbl tbody").innerHTML = d.posts.map((x) => `<tr class="${x.match ? "hit" : ""}">
+      <td>${esc(t2(x.ts))}<div class="sub">@${esc(x.account)}</div></td>
+      <td><span class="cat ${esc(x.category)}">${esc(d.categories[x.category] || x.category)}</span></td>
+      <td>${esc((x.countries || []).join(", ") || "-")}</td>
+      <td>${esc(x.actor || "-")}</td>
+      <td class="txt">${esc(x.text)}${x.domains?.length ? `<div class="sub">${x.domains.map(esc).join(" · ")}</div>` : ""}</td>
+      <td>${x.match ? `<span class="hit-b">${esc(x.match)}</span>` : x.home ? `<span class="home-b">${esc(d.home_country)}</span>` : ""}</td>
+      <td><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">ต้นฉบับ ↗</a></td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">${st.configured ? "ยังไม่มีโพสต์ในช่วงนี้" : "ยังไม่มีข้อมูล — รอเชื่อม X API"}</td></tr>`;
+}
+let dwT;
+$("#dwQ").addEventListener("input", () => { clearTimeout(dwT); dwT = setTimeout(loadDarkweb, 350); });
+["#dwCat", "#dwCountry", "#dwDays", "#dwMatched"].forEach((id) => $(id).addEventListener("change", loadDarkweb));
+$("#dwRefresh").onclick = async (ev) => {
+  ev.target.disabled = true;
+  try { await api("/api/soc/darkweb/refresh", { method: "POST" }); }  // result shows in the status line
+  catch (e) { alert(e.message); }
+  ev.target.disabled = false; loadDarkweb();
+};
+$("#dwWatchEdit").onclick = async () => {
+  const v = prompt("คำเฝ้าระวังเพิ่มเติม (ชื่อแบรนด์ บริษัทในเครือ ชื่อสินค้า) คั่นด้วย ,\nโดเมนและชื่อองค์กรใน Workspace settings ถูกเฝ้าระวังอยู่แล้ว", DW.keywords.join(", "));
+  if (v === null) return;
+  try { await api("/api/soc/darkweb/watch", { method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ keywords: v.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 30) }) }); loadDarkweb(); }
+  catch (e) { alert(e.message); }
+};
+setInterval(() => { if ($("#live").classList.contains("on") && !document.hidden) loadDarkweb(); }, 300000);
+
 // ---------- controls ----------
 $("#legend").innerHTML = DOMAINS.map((d) => `<span><i style="background:var(--${d})"></i>${d} <b id="lg-${d}">0</b></span>`).join("");
 $("#filters").innerHTML = DOMAINS.map((d) => `<button class="on" data-d="${d}" style="--c:var(--${d})">${d}</button>`).join("");
@@ -1220,7 +1276,7 @@ window.addEventListener("hashchange", () => {
 });
 function loadWorkspace() { loadOverview(); loadTasks(); loadBell(); loadAssignees(); loadAlertsList(); loadEvents(); loadLandscape(); loadNotifyRules();
   loadCases(); loadSavedQueries(); loadNotebooks(); loadCatalog(); loadCaseMeta(); loadIntakes(); loadEntities(); loadAssets();
-  loadIntel(); loadFeeds(); loadIntegrations(); loadCollections(); loadGraphs(); loadWsSettings(); loadApprovals(); }
+  loadIntel(); loadFeeds(); loadIntegrations(); loadDarkweb(); loadCollections(); loadGraphs(); loadWsSettings(); loadApprovals(); }
 setInterval(() => { if ($("#live").classList.contains("on") && !document.hidden) loadOverview(); }, 15000);
 setInterval(() => { if ($("#live").classList.contains("on") && !document.hidden) loadBell(); }, 60000);
 setInterval(() => { if ($("#live").classList.contains("on") && !document.hidden) loadTasks(); }, 30000);

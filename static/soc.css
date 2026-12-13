@@ -707,3 +707,18 @@ tr.revoked td { opacity: .5; text-decoration: line-through; } tr.revoked td:last
 .gs-tx b.sevt.critical { color: var(--critical); } .gs-tx b.sevt.high { color: var(--high); }
 .gs-ext { color: var(--muted); } .gs-empty { padding: 14px; color: var(--muted); font-size: 13px; }
 @media (max-width: 860px) { .gsearch { order: 3; width: 100%; } }
+
+/* Dark Web Monitor */
+.dw-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.dw-stats .st-box { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.dw-stats .st-box b { display: block; font-size: 18px; color: var(--text, inherit); }
+.dw-watch { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.dw-watch .term { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
+.dw-tbl td.txt { white-space: normal; min-width: 320px; max-width: 640px; line-height: 1.45; }
+.dw-tbl .cat { font-size: 11px; border-radius: 99px; padding: 1px 8px; border: 1px solid currentColor; white-space: nowrap; }
+.dw-tbl .cat.ransomware, .dw-tbl .cat.access_sale { color: var(--critical); }
+.dw-tbl .cat.data_breach, .dw-tbl .cat.credentials { color: var(--high, #f08c3c); }
+.dw-tbl .cat.ddos, .dw-tbl .cat.defacement, .dw-tbl .cat.other { color: var(--muted); }
+.dw-tbl tr.hit td { background: color-mix(in srgb, var(--critical) 12%, transparent); }
+.dw-tbl .hit-b { color: #fff; background: var(--critical); border-radius: 99px; padding: 1px 8px; font-size: 11px; }
+.dw-tbl .home-b { border: 1px solid var(--medium, #e0b84c); color: var(--medium, #e0b84c); border-radius: 99px; padding: 1px 8px; font-size: 11px; }

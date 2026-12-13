@@ -28,6 +28,12 @@ services:
         value: https://osint-toolkit-fepe.onrender.com
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: X_BEARER_TOKEN      # X API v2 bearer token for Dark Web Monitor (@DailyDarkWeb); empty = off
+        sync: false
+      - key: DARKWEB_X_ACCOUNTS
+        value: DailyDarkWeb
+      - key: DARKWEB_POLL_MINUTES
+        value: "60"
       - key: HIBP_API_KEY
         sync: false
       - key: IPINFO_TOKEN

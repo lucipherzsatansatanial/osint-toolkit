@@ -56,6 +56,7 @@ GLOSSARY = [
     ("Dashboard", "แดชบอร์ด", "หน้าสรุปภาพรวม"),
     ("Data source", "แหล่งข้อมูล", "ระบบที่ส่ง log เช่น EDR, firewall"),
     ("Debounce", "หน่วงการแจ้งซ้ำ", "รวมการเปลี่ยนแปลงในช่วงสั้นๆ เป็นการแจ้งเตือนครั้งเดียว"),
+    ("Dark Web Monitor", "เฝ้าระวังเว็บใต้ดิน", "โพสต์จากบัญชีเฝ้าระวัง dark web บน X (เช่น @DailyDarkWeb) เทียบกับรายชื่อที่องค์กรเฝ้าระวัง — ข้อมูลเป็นการอ้างที่ยังไม่ยืนยัน"),
     ("Defang", "ทำให้ลิงก์กดไม่ได้", "เขียน IOC แบบ evil[.]com / hxxp:// เพื่อความปลอดภัย"),
     ("Detection rule", "กฎตรวจจับ", "เงื่อนไขที่เมื่อตรงกับ log จะสร้าง alert"),
     ("Detection type", "ประเภทการตรวจจับ", "Built-in, CTI/IOC, Offensive-AI, AI-agent policy, Custom"),
@@ -215,9 +216,9 @@ def permissions() -> str:
 
 
 def rules() -> str:
-    from app import agent_detect, catalog, intel, offensive_ai
+    from app import agent_detect, catalog, darkweb, intel, offensive_ai
     lines = ["| Rule | ชื่อ | ความรุนแรง | Technique | Tactic | log ที่ต้องใช้ |", "|---|---|---|---|---|---|"]
-    for src in (offensive_ai.RULES, agent_detect.RULES, intel.IOC_RULES):
+    for src in (offensive_ai.RULES, agent_detect.RULES, intel.IOC_RULES, darkweb.RULES):
         for rid, (title, sev, tech, tactic) in src.items():
             logs = ", ".join(catalog.RULE_SOURCES.get(rid, ["AI agent audit"]))
             lines.append(f"| {rid} | {title} | {sev} | {tech} | {tactic} | {logs} |")

@@ -74,7 +74,7 @@
 | 6 | **รออนุมัติ** | อนุมัติคำขอตอบสนอง / สิทธิ์ AI agent (four-eyes) |
 | 7 | กลุ่ม **เหตุการณ์** | Alert stream (สด) และ Log ดิบ (Events) — สลับกันได้จากปุ่มบนหัวการ์ด |
 | 8 | กลุ่ม **การสืบสวน** | Query builder, Graph explorations, Notebooks, Attack Chains |
-| 9 | กลุ่ม **Threat Intelligence** | Intelligence, IOC Collections, Feeds (out), Threat Landscape, Threat Map, CTI feeds สาธารณะ |
+| 9 | กลุ่ม **Threat Intelligence** | Intelligence, IOC Collections, Feeds (out), Threat Landscape, Threat Map, Dark Web Monitor, CTI feeds สาธารณะ |
 | 10 | กลุ่ม **สินทรัพย์และแหล่งข้อมูล** | Assets, Entities, EDR · Endpoints, Integrations, Intakes |
 | 11 | กลุ่ม **กฎและ AI** | Rules catalog, AI Rule Assistant, AI Hunting & Enrichment, Agentic AI |
 | 12 | **Offensive AI** | ท้ายเมนู แสดงเฉพาะผู้มีสิทธิ์ `offensive.read` |
@@ -554,6 +554,25 @@ Triage → Investigation → Response (ต้องอนุมัติ) → �
 - การ์ดแต่ละ chain แสดง incident ที่เกี่ยวข้องเรียงตามขั้น MITRE tactic
 - **เล่าเส้นทางด้วย AI** (`ai.copilot`) — ให้ AI สรุปเรื่องราวการโจมตีและสิ่งที่ควรทำ
 
+### 4.26.1 Dark Web Monitor
+
+**วัตถุประสงค์:** รู้เร็วเมื่อบัญชีเฝ้าระวัง dark web บน X (ค่าเริ่มต้น [@DailyDarkWeb](https://x.com/DailyDarkWeb)) โพสต์ว่าองค์กรของเรา หรือองค์กรในประเทศเรา ถูกอ้างว่าข้อมูลรั่ว โดน ransomware หรือมีคนขายสิทธิ์เข้าถึง (อ่าน `threatintel.read` · ดึงทันที/แก้คำเฝ้าระวัง `threatintel.curate`)
+
+**การตั้งค่า (ผู้ดูแลเซิร์ฟเวอร์)**
+- `X_BEARER_TOKEN` — bearer token ของ X API v2 (ต้องเป็นแพ็กเกจที่อ่าน timeline ของผู้ใช้ได้) · ใส่ใน environment ของเซิร์ฟเวอร์เท่านั้น
+- `DARKWEB_X_ACCOUNTS` — บัญชีที่ดึง คั่นด้วย , (ค่าเริ่ม `DailyDarkWeb`, สูงสุด 5)
+- `DARKWEB_POLL_MINUTES` — ดึงทุกกี่นาที (ค่าเริ่ม 60, ต่ำสุด 15) · `DARKWEB_RETENTION_DAYS` — เก็บโพสต์กี่วัน (ค่าเริ่ม 365)
+
+**การทำงาน**
+1. ดึงเฉพาะโพสต์ใหม่ (ไม่รวม reply/repost) ผ่าน X API v2 ทางการ แล้วเก็บลงฐานข้อมูลครั้งเดียว
+2. แยก **ประเภท** (Ransomware, ข้อมูลรั่ว, ขายสิทธิ์เข้าถึง, Credentials รั่ว, DDoS, Defacement), **ประเทศ** (ธงหรือชื่อประเทศ), **actor**, **โดเมน** และ hashtag จากข้อความโดยอัตโนมัติ — อาจคลาดเคลื่อน ตรวจโพสต์ต้นฉบับเสมอ
+3. เทียบกับ **คำเฝ้าระวัง** = โดเมนหลัก + ชื่อแสดง + ชื่อนิติบุคคล (จาก Workspace settings) + คำเพิ่มเติม (ปุ่ม **แก้คำเฝ้าระวัง** เช่น ชื่อแบรนด์ บริษัทในเครือ)
+4. พบชื่อองค์กร → alert **DWM-001** (high, เปิด case อัตโนมัติ) · โพสต์เกี่ยวกับประเทศเรา (`SOC_HOME_COUNTRY`) → **DWM-002** (low) · ปิด rule ได้ใน Rules catalog
+
+**หน้าจอ:** สถานะการเชื่อมต่อ, สรุปจำนวน (ทั้งหมด / เกี่ยวกับเรา / ประเทศเรา / ตามประเภท), ตัวกรองข้อความ ประเภท ประเทศ ช่วงเวลา และ "เฉพาะที่เกี่ยวกับเรา" · แถวสีแดง = ตรงคำเฝ้าระวัง · ลิงก์ **ต้นฉบับ ↗** ไปยังโพสต์บน X
+
+> ข้อมูลเป็น "การอ้าง" ของบัญชีเฝ้าระวัง ยังไม่ผ่านการยืนยัน และแพลตฟอร์มไม่ได้เข้า dark web เอง ก่อนแจ้งผู้บริหารหรือหน่วยงานภายนอก ให้ยืนยันกับเจ้าของระบบและหลักฐานภายในก่อน
+
 ### 4.27 Threat Intelligence (CTI)
 
 แสดงข้อมูลล่าสุดจาก feed จริง 3 แหล่ง (สิทธิ์ `threatintel.read`)
@@ -873,7 +892,7 @@ curl -X POST https://<service>.onrender.com/api/soc/intake \
 ## 13. อภิธานศัพท์ (คำศัพท์ คำแปล ความหมาย)
 
 <!-- BEGIN GENERATED:glossary -->
-รวม 168 คำ เรียงตามตัวอักษร
+รวม 169 คำ เรียงตามตัวอักษร
 
 **A**
 
@@ -929,6 +948,7 @@ curl -X POST https://<service>.onrender.com/api/soc/intake \
 
 | คำศัพท์ | คำแปล | ความหมายในระบบนี้ |
 |---|---|---|
+| Dark Web Monitor | เฝ้าระวังเว็บใต้ดิน | โพสต์จากบัญชีเฝ้าระวัง dark web บน X (เช่น @DailyDarkWeb) เทียบกับรายชื่อที่องค์กรเฝ้าระวัง — ข้อมูลเป็นการอ้างที่ยังไม่ยืนยัน |
 | Dashboard | แดชบอร์ด | หน้าสรุปภาพรวม |
 | Data source | แหล่งข้อมูล | ระบบที่ส่ง log เช่น EDR, firewall |
 | Debounce | หน่วงการแจ้งซ้ำ | รวมการเปลี่ยนแปลงในช่วงสั้นๆ เป็นการแจ้งเตือนครั้งเดียว |
@@ -1265,6 +1285,8 @@ curl -X POST https://<service>.onrender.com/api/soc/intake \
 | AGT-012 | MCP tool invocation violates policy | high | T1059 | Execution | AI agent audit |
 | IOC-001 | Observed indicator from the tenant's own IOC collection | high | T1071.001 | Command and Control | Network flow, Web / proxy, EDR process |
 | IOC-002 | Observed indicator from a public CTI feed | high | T1071.001 | Command and Control | Network flow, Web / proxy, EDR process |
+| DWM-001 | Organisation named in a dark-web monitoring post | high | T1597 | Reconnaissance | Dark web feed (X) |
+| DWM-002 | Home-country organisation named in a dark-web monitoring post | low | T1597 | Reconnaissance | Dark web feed (X) |
 
 นอกจากนี้ยังมี custom rule (CUS-xxx) ที่แต่ละ tenant สร้างเองใน AI Rule Assistant และสัญญาณ EDR/XDR พื้นฐานของเครื่องจำลอง (เฉพาะ tenant default)
 <!-- END GENERATED:rules -->
@@ -1292,6 +1314,9 @@ curl -X POST https://<service>.onrender.com/api/soc/intake \
 | GET | `/api/tenants` | `users.read` | Platform staff: every tenant known to the system. Others: their own tenant |
 | GET | `/api/soc/snapshot` | `soc.read` |  |
 | GET | `/api/soc/cti` | `threatintel.read` |  |
+| GET | `/api/soc/darkweb` | `threatintel.read` | Stored posts (newest first) with filters, summary counts and this tenant's watchlist matches |
+| POST | `/api/soc/darkweb/refresh` | `threatintel.curate` | Poll X now (instead of waiting for the next scheduled poll). At most once a minute |
+| PUT | `/api/soc/darkweb/watch` | `threatintel.curate` | Extra watch keywords (brands, subsidiaries, product names). The workspace domain and names are always watched |
 | GET | `/api/soc/offensive-ai` | `offensive.read` | Offensive AI-agent framework coverage, rule hit counts and the hunting query library |
 | GET | `/api/soc/agents` | `agents.read` |  |
 | GET | `/api/soc/agents/sessions/{sid}` | `agents.read` |  |
@@ -1432,6 +1457,9 @@ curl -X POST https://<service>.onrender.com/api/soc/intake \
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | — | กุญแจ Claude API เปิดใช้ฟีเจอร์ AI | 🔒 ตั้งใน Render Environment เท่านั้น |
 | `ANTHROPIC_AUTH_TOKEN` | — | ทางเลือกแทน ANTHROPIC_API_KEY | 🔒 ตั้งใน Render Environment เท่านั้น |
+| `DARKWEB_POLL_MINUTES` | `60` |  |  |
+| `DARKWEB_RETENTION_DAYS` | `365` |  |  |
+| `DARKWEB_X_ACCOUNTS` | `DailyDarkWeb` |  |  |
 | `HIBP_API_KEY` | — | กุญแจ Have I Been Pwned (OSINT Email) | 🔒 ตั้งใน Render Environment เท่านั้น |
 | `IPINFO_TOKEN` | — | กุญแจ ipinfo.io (OSINT IP) | 🔒 ตั้งใน Render Environment เท่านั้น |
 | `OSINT_API_KEY` | — | break-glass admin key | 🔒 ตั้งใน Render Environment เท่านั้น |
@@ -1474,4 +1502,5 @@ curl -X POST https://<service>.onrender.com/api/soc/intake \
 | `VT_CACHE_TTL` | `3600` | เก็บผล VirusTotal ใน cache กี่วินาที (ค่าเริ่ม 3600) |  |
 | `VT_DAILY_QUOTA` | `500` | จำนวนครั้งต่อวันที่เรียก VirusTotal ได้ (บัญชีฟรี 500, นับตามวัน UTC) |  |
 | `VT_RATE_PER_MIN` | `4` | จำนวนครั้งต่อนาทีที่เรียก VirusTotal ได้ (บัญชีฟรี 4) |  |
+| `X_BEARER_TOKEN` | — |  |  |
 <!-- END GENERATED:env -->

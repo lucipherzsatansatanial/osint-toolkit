@@ -42,6 +42,7 @@
     <a href="#feedsCard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19a1 1 0 100-2 1 1 0 000 2zM4 11a9 9 0 019 9M4 4a16 16 0 0116 16"/></svg><span>Feeds (out)</span></a>
     <a href="#landCard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 7-9"/><path d="M14 6h5v5"/></svg><span>Threat Landscape</span></a>
     <a href="#mapCard"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>Threat Map</span></a>
+    <a href="#dwCard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.4-3.4 8.2-8 9-4.6-.8-8-4.6-8-9V7z"/><path d="M8.5 12.5c1-1.6 2.2-2.4 3.5-2.4s2.5.8 3.5 2.4c-1 1.6-2.2 2.4-3.5 2.4s-2.5-.8-3.5-2.4z"/></svg><span>Dark Web Monitor</span><em id="nb-dw">0</em></a>
     <a href="#sec-cti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg><span>CTI feeds สาธารณะ</span></a>
     </details>
     <details class="nav-g" data-g="assets" open><summary>สินทรัพย์และแหล่งข้อมูล</summary>
@@ -753,6 +754,25 @@ field ซ้อนใช้จุด เช่น record.cmdline · ข้อค
       <button id="nrNew" class="sm" data-perm="integrations.manage">+ สร้างกฎ</button></h2>
     <p class="muted small" id="nrChannels"></p>
     <div class="tbl-wrap"><table class="tbl" id="nrTbl"><thead><tr><th>#</th><th>ชื่อกฎ</th><th>เงื่อนไข</th><th>ช่องทาง</th><th>เปิดใช้</th><th></th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card span3" id="dwCard">
+    <h2>Dark Web Monitor <small class="muted">โพสต์จากบัญชีเฝ้าระวัง dark web บน X (เช่น @DailyDarkWeb) · เทียบกับรายชื่อที่องค์กรเฝ้าระวัง</small>
+      <button id="dwRefresh" class="ghost sm" data-perm="threatintel.curate">ดึงตอนนี้</button></h2>
+    <p id="dwStatus" class="small muted"></p>
+    <div id="dwStats" class="dw-stats"></div>
+    <div class="dw-watch"><span class="muted small">เฝ้าระวัง:</span> <span id="dwTerms"></span>
+      <button id="dwWatchEdit" class="ghost sm" data-perm="threatintel.curate">แก้คำเฝ้าระวัง</button></div>
+    <div class="task-bar">
+      <input id="dwQ" placeholder="ค้นข้อความ / โดเมน" maxlength="100" aria-label="ค้นหา">
+      <select id="dwCat" aria-label="ประเภท"><option value="">ทุกประเภท</option></select>
+      <select id="dwCountry" aria-label="ประเทศ"><option value="">ทุกประเทศ</option></select>
+      <select id="dwDays" aria-label="ช่วงเวลา"><option value="7">7 วัน</option><option value="30" selected>30 วัน</option><option value="90">90 วัน</option><option value="365">1 ปี</option></select>
+      <label class="small"><input type="checkbox" id="dwMatched"> เฉพาะที่เกี่ยวกับเรา / ประเทศเรา</label>
+      <span id="dwMeta" class="muted small"></span>
+    </div>
+    <div class="tbl-wrap tall"><table class="tbl dw-tbl" id="dwTbl"><thead><tr><th>เวลา</th><th>ประเภท</th><th>ประเทศ</th><th>Actor</th><th>โพสต์</th><th>เกี่ยวกับเรา</th><th></th></tr></thead><tbody></tbody></table></div>
+    <p class="small muted">ข้อมูลเป็น “การอ้าง” ของบัญชีเฝ้าระวัง ยังไม่ผ่านการยืนยัน · แพลตฟอร์มไม่ได้เข้า dark web เอง · ประเภท/ประเทศ/actor แยกจากข้อความโดยอัตโนมัติ อาจคลาดเคลื่อน — ตรวจโพสต์ต้นฉบับเสมอ</p>
   </section>
 
   <section class="card span3" id="sec-cti">

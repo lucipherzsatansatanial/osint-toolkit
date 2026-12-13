@@ -17,7 +17,7 @@ import time
 from collections import Counter, deque
 from typing import Any
 
-from app import intel, soc_store
+from app import darkweb, intel, soc_store
 from app.agent_detect import AgentMonitor, _agent_state
 from app.config import settings
 from app.offensive_ai import OffensiveAIMonitor
@@ -272,6 +272,33 @@ class Engine:
         return {"accepted": len(records), "alerts": len(events),
                 "by_kind": dict(Counter(r["kind"] for r in records)),
                 "alerts_by_rule": dict(Counter(e.get("rule") for e in events if e.get("rule")))}
+
+    def darkweb_alerts(self, posts: list[dict], terms: list[str], home: str) -> list[dict]:
+        """DWM-001 / DWM-002 for new dark-web monitoring posts that name this tenant (or its home country)."""
+        events = []
+        for p in posts:
+            hit = darkweb.match(p, terms) if terms else None
+            if hit:
+                rid, sev = "DWM-001", "high"
+            elif home and home in (p.get("countries") or []):
+                rid, sev = "DWM-002", "low"
+            else:
+                continue
+            what = darkweb.CATEGORY_TH.get(p.get("category"), "อื่น ๆ")
+            title = f"[{rid}] Dark web ({what}): " + (f"กล่าวถึง {hit}" if hit else f"องค์กรใน {home}")
+            events.append(self._event(("data", title, sev, "T1597", "Reconnaissance"), "dark-web", "unknown", time.time(),
+                                      simulated=False, rule=rid, cti_match=f"X @{p.get('account')}",
+                                      indicator=p.get("url"), darkweb_id=p.get("id"), darkweb_category=p.get("category"),
+                                      darkweb_actor=p.get("actor") or None, watch_term=hit,
+                                      detail=(p.get("text") or "")[:500]))
+        events = self._enabled(events)
+        for ev in events:
+            self._ingest(ev)
+        self._outbox.extend(events)
+        if self.persist and events:
+            soc_store.save_events(events, self.tenant)
+            self.flush()
+        return events
 
     def _ioc_events(self, records: list[dict]) -> list[dict]:
         """IOC-001 (tenant IOC) / IOC-002 (public feed): an observable in the log equals a known indicator.
@@ -604,6 +631,7 @@ class Hub:
         self.subs: dict[str, set[asyncio.Queue]] = {}
         self.task: asyncio.Task | None = None
         self.cti_task: asyncio.Task | None = None
+        self.dw_task: asyncio.Task | None = None
         self.setup = None  # callback(engine) run once when a tenant's engine is created (restore, rules, hooks)
 
     @property
@@ -626,12 +654,54 @@ class Hub:
             self.task = asyncio.create_task(self._run())
         if self.cti_task is None or self.cti_task.done():
             self.cti_task = asyncio.create_task(self._cti_loop())
+        if self.dw_task is None or self.dw_task.done():
+            self.dw_task = asyncio.create_task(self._darkweb_loop())
 
     def stop(self) -> None:
-        for t in (self.task, self.cti_task):
+        for t in (self.task, self.cti_task, self.dw_task):
             if t and not t.done():
                 t.cancel()
-        self.task = self.cti_task = None
+        self.task = self.cti_task = self.dw_task = None
+
+    async def poll_darkweb(self) -> dict:
+        """Fetch new posts from every configured account, store them, then alert each tenant whose watchlist matches."""
+        st = darkweb._state
+        if not darkweb.enabled():
+            return {"new": 0, "error": "X_BEARER_TOKEN is not set"}
+        if st["polling"]:
+            return {"new": 0, "error": "a poll is already running"}
+        st["polling"] = True
+        new_posts, err = [], None
+        try:
+            for acc in darkweb.accounts():
+                try:
+                    posts = await darkweb.fetch(acc, soc_store.darkweb_last_id(acc))
+                except darkweb.XError as e:
+                    err = e.message
+                    continue
+                except Exception as e:  # noqa: BLE001 - network failure: keep going, report
+                    err = f"เชื่อมต่อ X API ไม่ได้ ({type(e).__name__})"
+                    continue
+                if soc_store.save_darkweb(posts):
+                    known = {p["id"] for p in new_posts}
+                    new_posts.extend(p for p in posts if p["id"] not in known)
+            if new_posts:
+                for tenant in sorted({soc_store.DEFAULT, *soc_store.tenants(), *self.engines}):
+                    terms = darkweb.watch_terms(soc_store.get_setting("profile", {}, tenant),
+                                                soc_store.get_setting("darkweb_watch", [], tenant))
+                    self.engine_for(tenant).darkweb_alerts(new_posts, terms, darkweb.home_country())
+        finally:
+            st.update(polling=False, last_poll=time.time(), last_error=err, last_new=len(new_posts))
+        return {"new": len(new_posts), "error": err}
+
+    async def _darkweb_loop(self) -> None:
+        while True:
+            if darkweb.enabled():
+                try:
+                    await self.poll_darkweb()
+                except Exception:  # noqa: BLE001
+                    pass
+            await asyncio.sleep(darkweb.poll_seconds())
 
     async def _cti_loop(self) -> None:
         while True:

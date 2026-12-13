@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import audit, rbac
-from app import ai, assistant, catalog, rule_templates, demo_requests, nb_gen, demo_tasks, threatmap, vt, explorer, integrations, intel, ingest, landscape, notify_rules, phase3, phase4, query, soc_report, soc_store, workspace
+from app import ai, assistant, catalog, darkweb, rule_templates, demo_requests, nb_gen, demo_tasks, threatmap, vt, explorer, integrations, intel, ingest, landscape, notify_rules, phase3, phase4, query, soc_report, soc_store, workspace
 from app import query as query_mod
 from app.notify import notifier
 from app.telemetry import hub
@@ -383,6 +383,68 @@ async def soc_snapshot(who: rbac.Principal = Depends(require("soc.read"))):
 @app.get("/api/soc/cti")
 async def soc_cti(refresh: bool = False, who: rbac.Principal = Depends(require("threatintel.read"))):
     return threatintel.public(await threatintel.get_all(force=refresh))
+
+
+# ---------- Dark Web Monitor (public monitoring accounts on X) ----------
+class DarkwebWatchIn(BaseModel):
+    keywords: list[str] = Field(default_factory=list, max_length=30)
+
+
+def _dw_watch(tenant: str) -> list[str]:
+    return soc_store.get_setting("darkweb_watch", [], tenant)
+
+
+@app.get("/api/soc/darkweb")
+async def soc_darkweb(q: str = "", category: str = "", country: str = "", days: int = 30, matched: bool = False,
+                      who: rbac.Principal = Depends(require("threatintel.read"))):
+    """Stored posts (newest first) with filters, summary counts and this tenant's watchlist matches."""
+    days = max(1, min(365, days))
+    posts = soc_store.darkweb_posts(time.time() - days * 86400, 5000)
+    terms = darkweb.watch_terms(soc_store.get_setting("profile", {}, who.tenant), _dw_watch(who.tenant))
+    home = darkweb.home_country()
+    for p in posts:
+        p["match"] = darkweb.match(p, terms)
+        p["home"] = home in (p.get("countries") or [])
+    stats = {"total": len(posts), "matched": sum(1 for p in posts if p["match"]), "home": sum(1 for p in posts if p["home"]),
+             "by_category": dict(Counter(p.get("category") or "other" for p in posts).most_common()),
+             "by_country": dict(Counter(c for p in posts for c in p.get("countries") or []).most_common(12)),
+             "by_actor": dict(Counter(p["actor"] for p in posts if p.get("actor")).most_common(10))}
+    ql = q.strip().lower()[:100]
+    rows = [p for p in posts
+            if (not ql or ql in (p.get("text") or "").lower() or ql in " ".join(p.get("domains") or []))
+            and (not category or p.get("category") == category)
+            and (not country or country.upper() in (p.get("countries") or []))
+            and (not matched or p["match"] or p["home"])]
+    return {"status": darkweb.status(), "home_country": home, "watch": {"terms": terms, "keywords": _dw_watch(who.tenant)},
+            "categories": darkweb.CATEGORY_TH, "stats": stats, "posts": rows[:300], "filtered": len(rows)}
+
+
+@app.post("/api/soc/darkweb/refresh")
+async def soc_darkweb_refresh(request: Request, who: rbac.Principal = Depends(require("threatintel.curate"))):
+    """Poll X now (instead of waiting for the next scheduled poll). At most once a minute."""
+    if not darkweb.enabled():
+        raise HTTPException(409, "ยังไม่ได้ตั้ง X_BEARER_TOKEN บนเซิร์ฟเวอร์")
+    last = darkweb._state["last_poll"]
+    if last and time.time() - last < 60:
+        raise HTTPException(429, "เพิ่งดึงไปเมื่อไม่ถึง 1 นาที — ลองใหม่อีกครั้งภายหลัง")
+    res = await hub.poll_darkweb()
+    audit.record(tenant=who.tenant, client_ip=who.ip, analyst=who.name, module="soc.darkweb.refresh", target="x",
+                 purpose="poll dark-web monitoring accounts", legal_basis="own_asset", case_ref=None, result=res)
+    return {**res, "status": darkweb.status()}
+
+
+@app.put("/api/soc/darkweb/watch")
+async def soc_darkweb_watch(req: DarkwebWatchIn, who: rbac.Principal = Depends(require("threatintel.curate"))):
+    """Extra watch keywords (brands, subsidiaries, product names). The workspace domain and names are always watched."""
+    kws = []
+    for k in req.keywords:
+        k = re.sub(r"\s+", " ", str(k)).strip()[:80]
+        if len(k) >= 3 and k.lower() not in (x.lower() for x in kws):
+            kws.append(k)
+    soc_store.set_setting("darkweb_watch", kws, who.tenant)
+    audit.record(tenant=who.tenant, client_ip=who.ip, analyst=who.name, module="soc.darkweb.watch", target="watchlist",
+                 purpose="update dark-web watch keywords", legal_basis="own_asset", case_ref=None, result={"keywords": kws})
+    return {"keywords": kws, "terms": darkweb.watch_terms(soc_store.get_setting("profile", {}, who.tenant), kws)}
 
 
 @app.get("/api/soc/offensive-ai")
@@ -996,7 +1058,9 @@ async def soc_integrations(who: rbac.Principal = Depends(require("soc.read"))):
     fds = soc_store.feeds(who.tenant)
     state = {"notify_channels": notifier.channels(), "ai_enabled": ai.status()["enabled"],
              "hibp": bool(settings.hibp_api_key), "ipinfo": bool(settings.ipinfo_token), "virustotal": vt.enabled(),
-             "feeds_ok": {n: (threatintel._cache.get(n) or {}).get("ok") for n in ("threatfox", "feodo", "kev", "agentic")},
+             "feeds_ok": {**{n: (threatintel._cache.get(n) or {}).get("ok") for n in ("threatfox", "feodo", "kev", "agentic")},
+                          "x_darkweb": (None if not darkweb.enabled() or not darkweb._state["last_poll"]
+                                        else not darkweb._state["last_error"])},
              "intakes": dict(Counter(i["format"] for i in ins if not i.get("disabled"))),
              "feeds_out": dict(Counter(f["format"] for f in fds if f.get("enabled", True)))}
     return {"integrations": integrations.catalog(state), "categories": list(integrations.CATEGORIES),

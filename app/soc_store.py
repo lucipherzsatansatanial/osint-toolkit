@@ -18,6 +18,7 @@ from app.config import settings
 _lock = threading.Lock()
 RETENTION_DAYS = int(os.getenv("SOC_RETENTION_DAYS", "90"))
 RAW_RETENTION_DAYS = int(os.getenv("SOC_RAW_RETENTION_DAYS", "7"))  # raw logs for the events explorer
+DARKWEB_RETENTION_DAYS = int(os.getenv("DARKWEB_RETENTION_DAYS", "365"))  # public dark-web monitoring posts
 INBOX_KEEP = 500 * settings.soc_scale
 DEFAULT = "default"
 
@@ -57,6 +58,8 @@ CREATE TABLE IF NOT EXISTS soc2_iocs (tenant TEXT NOT NULL, value TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS soc2_feeds (tenant TEXT NOT NULL, id INTEGER NOT NULL, key_hash TEXT NOT NULL UNIQUE, doc TEXT NOT NULL,
     PRIMARY KEY (tenant, id));
 CREATE TABLE IF NOT EXISTS soc2_graphs (tenant TEXT NOT NULL, id INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (tenant, id));
+CREATE TABLE IF NOT EXISTS soc2_darkweb (id TEXT PRIMARY KEY, ts REAL NOT NULL, account TEXT NOT NULL, doc TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_soc2_darkweb_ts ON soc2_darkweb(ts);
 CREATE TABLE IF NOT EXISTS soc2_counters (tenant TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (tenant, k));
 """
 LEGACY = {  # old single-tenant table -> (new table, column list)
@@ -415,6 +418,30 @@ def add_counts(counts: dict, tenant: str = DEFAULT) -> None:
                       [(tenant, k, int(n)) for k, n in counts.items()])
 
 
+def save_darkweb(posts: list[dict]) -> int:
+    """Store dark-web monitoring posts (public, shared by every tenant). Returns how many were new."""
+    if not posts:
+        return 0
+    with _lock, _conn() as c:
+        before = c.execute("SELECT COUNT(*) FROM soc2_darkweb").fetchone()[0]
+        c.executemany("INSERT OR IGNORE INTO soc2_darkweb (id, ts, account, doc) VALUES (?,?,?,?)",
+                      [(p["id"], p["ts"], p["account"].lower(), _dump(p)) for p in posts])
+        return c.execute("SELECT COUNT(*) FROM soc2_darkweb").fetchone()[0] - before
+
+
+def darkweb_posts(since: float = 0, limit: int = 1000) -> list[dict]:
+    with _lock, _conn() as c:
+        return [json.loads(r["doc"]) for r in c.execute(
+            "SELECT doc FROM soc2_darkweb WHERE ts >= ? ORDER BY ts DESC LIMIT ?", (since, limit))]
+
+
+def darkweb_last_id(account: str) -> str | None:
+    """Newest stored post id of an account (X ids grow with time; compared as integers)."""
+    with _lock, _conn() as c:
+        ids = [r[0] for r in c.execute("SELECT id FROM soc2_darkweb WHERE account = ?", (account.lower(),))]
+    return max(ids, key=int) if ids else None
+
+
 def counts(tenant: str = DEFAULT) -> dict:
     with _lock, _conn() as c:
         return {r["k"]: r["n"] for r in c.execute("SELECT k, n FROM soc2_counters WHERE tenant = ?", (tenant,))}
@@ -436,6 +463,7 @@ def purge_expired(now: float | None = None) -> int:
         n += c.execute("DELETE FROM soc2_raw WHERE ts < ?", ((now or time.time()) - RAW_RETENTION_DAYS * 86400,)).rowcount
         n += c.execute("DELETE FROM soc2_incidents WHERE last_ts < ? AND status NOT IN ('open', 'investigating')",
                        (cutoff,)).rowcount
+        n += c.execute("DELETE FROM soc2_darkweb WHERE ts < ?", ((now or time.time()) - DARKWEB_RETENTION_DAYS * 86400,)).rowcount
     return n
 
 
